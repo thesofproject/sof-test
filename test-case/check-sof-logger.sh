@@ -191,7 +191,7 @@ run_loggers()
     ping_pcm_devices
 
     dlogi "Last kernel activity:"
-    journalctl_cmd -g ' sof' | tail -n 3
+    kernel_logger_cmd -g ' sof' | tail -n 3
 
     sleep "$collect_secs"
 

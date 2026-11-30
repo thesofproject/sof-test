@@ -439,13 +439,13 @@ func_kmsg_collect() {
 
     if [[ "$KERNEL_CHECKPOINT" =~ ^[0-9]{10} ]]; then
         dlogi "Saving kernel messages since ${KERNEL_CHECKPOINT} to ${journalctl_logs}"
-        journalctl_cmd --since=@"$KERNEL_CHECKPOINT" -f >> "${journalctl_logs}" &
+        kernel_logger_cmd --since=@"$KERNEL_CHECKPOINT" -f >> "${journalctl_logs}" &
     elif [[ "$KERNEL_CHECKPOINT" == "disabled" ]]; then
         dlogi "KERNEL_CHECKPOINT set as DISABLED, saving all kernel messages"
-        journalctl_cmd -f >> "${journalctl_logs}" &
+        kernel_logger_cmd -f >> "${journalctl_logs}" &
     else
         dlogi "KERNEL_CHECKPOINT is not properly set, saving all kernel messages"
-        journalctl_cmd -f >> "${journalctl_logs}" &
+        kernel_logger_cmd -f >> "${journalctl_logs}" &
     fi
 }
 
