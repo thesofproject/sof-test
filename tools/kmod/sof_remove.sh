@@ -27,20 +27,45 @@ remove_module() {
     fi
 }
 
+remove_usb_audio_module()
+{
+    local module="$1" attempt
+
+    for attempt in 1 2 3; do
+        if remove_module "$module"; then
+            return 0
+        fi
+        if [ "$attempt" -lt 3 ]; then
+            printf 'Retrying removal of %s in 1s (attempt %s/3 failed)\n' \
+                "$module" "$attempt"
+            sleep 1
+        fi
+    done
+
+    return 1
+}
+
 exit_handler()
 {
     local exit_status="$1"
+    local daemon
+
+    # Audio daemons can hold USB audio modules even when no SOF playback is active.
+    for daemon in pulseaudio pipewire pipewire-pulse wireplumber jackd jackdbus; do
+        pgrep -a -x "$daemon" || true
+    done
+
     # Even without any active audio, pulseaudio can use modules
     # "non-deterministically". So even if we are successful this time,
     # warn about any running pulseaudio because it could make us fail
     # the next time.
-    # TODO: display any pipewire process too.
     if pgrep -a pulseaudio; then
         systemctl_show_pulseaudio || true
     fi
 
     if test "$exit_status" -ne 0; then
         lsmod | grep -e sof -e snd -e sound -e drm
+        sudo fuser -v /dev/snd/* || true
         # rmmod can fail silently, for instance when "Used by" is -1
         printf "%s FAILED\n" "$0"
     fi
@@ -193,16 +218,14 @@ remove_module snd_soc_sdw_rt700
 remove_module snd_soc_sdw_rt711_rt1308_rt715
 remove_module snd_usb_offload
 remove_module soc_usb
-# SOF CI has a dependency on usb audio, but it's not part of the SOF stack
-# under test, so don't abort the whole unload if it's briefly busy. If it
-# stays loaded, it also keeps the shared snd_hwdep/snd_rawmidi/snd_timer/snd
-# modules below in use; that specific, already-tolerated condition is
-# preserved there too, instead of blanket-ignored, so unrelated SOF-stack
-# failures still abort. This has to come after snd_usb_offload and soc_usb,
-# which hold references on snd_usb_audio.
+# CI may use a USB audio device outside the SOF stack under test. Retry
+# removal in case its references are transient; if it remains loaded,
+# tolerate failures only for the shared ALSA modules it keeps busy. Other
+# unload failures remain fatal. This has to come after snd_usb_offload and
+# soc_usb, which hold references on snd_usb_audio.
 usb_audio_still_loaded=false
-remove_module snd_usb_audio || usb_audio_still_loaded=true
-remove_module snd_usbmidi_lib || usb_audio_still_loaded=true
+remove_usb_audio_module snd_usb_audio || usb_audio_still_loaded=true
+remove_usb_audio_module snd_usbmidi_lib || usb_audio_still_loaded=true
 remove_module snd_soc_sof_sdw
 remove_module snd_soc_sdw_utils
 remove_module snd_soc_sof_es8336
