@@ -77,7 +77,11 @@ fi
 # Normalize topology output ordering before comparison
 tplg_str=$(echo "$tplg_str" | normalize_pipeline_list)
 
-pcm_str=$(sof-dump-status.py -i "${SOFCARD:-0}" | normalize_pipeline_list)
+pcm_str=$(sof-dump-status.py -i "${SOFCARD:-0}")
+[ -z "$NO_HDMI_MODE" ] || pcm_str=$(echo "$pcm_str" | awk '!/;pcm=[^;]*HDMI[^;]*;/')
+[ -z "$NO_BT_MODE" ] || pcm_str=$(echo "$pcm_str" | awk '!/;pcm=[^;]*Bluetooth[^;]*;/')
+[ -z "$NO_DMIC_MODE" ] || pcm_str=$(echo "$pcm_str" | awk '!/;pcm=[^;]*DMIC[^;]*;/')
+pcm_str=$(echo "$pcm_str" | normalize_pipeline_list)
 
 dlogc "Processed $TPLG_COUNT topology file(s)"
 dlogi "Pipeline(s) from topology file(s):"
