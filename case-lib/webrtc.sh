@@ -40,13 +40,15 @@ func_webrtc_discover_controls()
         sed -n "s/.*name='\([^']*\)'.*/${target_type}|${target_type}|\1|MIXER/p" || true
 }
 
-# Read current integer/boolean switch value from amixer
+# Read current integer/boolean switch value from amixer, a BOOLEAN
+# control value on/off is returned as 1/0
 func_webrtc_get_switch()
 {
     local sofcard="$1"
     local ctrl="$2"
     amixer -c "$sofcard" cget "name=${ctrl}" 2>/dev/null | \
-        sed -n 's/^  : values=\([0-9]*\).*/\1/p' | head -n1
+        sed -n 's/^  : values=\([0-9a-z]*\).*/\1/p' | head -n1 | \
+        sed -e 's/^on$/1/' -e 's/^off$/0/'
 }
 
 # Save switch state once and set new value (0/1 or off/on)
