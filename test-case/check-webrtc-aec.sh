@@ -61,8 +61,10 @@ mapfile -t aec_rows < <(func_webrtc_discover_controls "$TPLG_FILES" "aec")
 aec_sw=""
 aec_sup=""
 for row in "${aec_rows[@]}"; do
-    IFS='|' read -r _ _ ctrl _ <<< "$row"
+    IFS='|' read -r _ _ ctrl ctype <<< "$row"
     [ -z "$ctrl" ] && continue
+    # Only switches, e.g. the "AEC config" bytes control is not toggled
+    [ -n "$ctype" ] && [ "$ctype" != "MIXER" ] && continue
     if [[ "$ctrl" == *"Suppression Switch"* ]]; then
         aec_sup="$ctrl"
     else
