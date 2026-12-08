@@ -79,6 +79,7 @@ pb_first_ch=$(func_pipeline_parse_value 0 ch_min)
 pb_ref_dev="$pb_first_dev"
 pb_mic_dev="$pb_first_dev"
 pb_ref_ch="$pb_first_ch"
+pb_mic_ch="$pb_first_ch"
 for idx in $(seq 0 $((PIPELINE_COUNT - 1))); do
     pcm_name=$(func_pipeline_parse_value "$idx" pcm)
     pdev=$(func_pipeline_parse_value "$idx" dev)
@@ -86,6 +87,7 @@ for idx in $(seq 0 $((PIPELINE_COUNT - 1))); do
     if [[ "$pcm_name" == *"SSP2"* ]] || [ "$pdev" != "$pb_mic_dev" ]; then
         if [ "$pcm_name" = "$WEBRTC_CAP_PCM" ]; then
             pb_mic_dev="$pdev"
+            pb_mic_ch="$pch"
         else
             pb_ref_dev="$pdev"
             pb_ref_ch="$pch"
@@ -94,6 +96,14 @@ for idx in $(seq 0 $((PIPELINE_COUNT - 1))); do
 done
 [ -n "$pb_ref_dev" ] || die "No playback pipeline found for AEC reference"
 ref_ch="${ref_ch_override:-${pb_ref_ch:-$WEBRTC_CAP_CH}}"
+
+# The mic stimulus is played to the microphone loopback playback PCM in ssp
+# mode. Its channel count can differ from the capture, e.g. an AEC that
+# averages a stereo microphone to a mono output.
+mic_ch="$WEBRTC_CAP_CH"
+if [ "$io_mode" = "ssp" ] && [ "$pb_mic_dev" != "$pb_ref_dev" ]; then
+    mic_ch="${pb_mic_ch:-$WEBRTC_CAP_CH}"
+fi
 
 stereo_ind_flag=""
 if [ "$stereo_ind" -eq 1 ] || { [ "$WEBRTC_CAP_CH" -ge 2 ] && [ "$ref_ch" -ge 2 ]; }; then
@@ -207,12 +217,12 @@ IFS=',' read -ra echo_delays <<< "$delay_list"
 for echo_delay_ms in "${echo_delays[@]}"; do
     # shellcheck disable=SC2086
     sof-webrtc-tool.py generate --profile aec --rate "$WEBRTC_CAP_RATE" \
-        --mic-channels "$WEBRTC_CAP_CH" --ref-channels "$ref_ch" \
+        --mic-channels "$mic_ch" --ref-channels "$ref_ch" \
         --format "$WEBRTC_CAP_FMT" --echo-delay-ms "$echo_delay_ms" \
         $stereo_ind_flag --out-mic "$mic_wav" --out-ref "$ref_wav"
 
     for iter in $(seq 1 "$loop_cnt"); do
-        dlogi "===== AEC Phase 2 delay=${echo_delay_ms}ms iter=${iter}/${loop_cnt} (mode=$io_mode mic=${WEBRTC_CAP_CH}ch ref=${ref_ch}ch) ====="
+        dlogi "===== AEC Phase 2 delay=${echo_delay_ms}ms iter=${iter}/${loop_cnt} (mode=$io_mode mic=${mic_ch}ch cap=${WEBRTC_CAP_CH}ch ref=${ref_ch}ch) ====="
         off_wav="${work_dir}/cap_aec_off_d${echo_delay_ms}_${iter}.wav"
         on_wav="${work_dir}/cap_aec_on_d${echo_delay_ms}_${iter}.wav"
 
